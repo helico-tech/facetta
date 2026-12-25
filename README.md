@@ -57,13 +57,14 @@ The full step by step guide is in [docs/setup.md](docs/setup.md).
 
 ```json
 [
-  { "name": "demo", "builtin": "demo-mcp" },
   { "name": "files", "stdio": { "cmd": "npx", "args": ["-y", "@modelcontextprotocol/server-everything"] } },
   { "name": "remote", "mcp": { "host": "https://example.com/mcp" } }
 ]
 ```
 
-Tool names start with the server's name, such as `demo_list_registrations`. Service credentials belong to the gateway and its servers, not to Facetta.
+A new install starts with an empty list. To try Facetta without any server, start it once with `facetta --demo`: it adds a demo server with 100,000 invented registrations (`demo_list_registrations`) and, on a new database, a demo canvas.
+
+Tool names start with the server's name, such as `files_read_file`. Service credentials belong to the gateway and its servers, not to Facetta.
 
 **Your own gateway.** `facetta --gateway-url http://127.0.0.1:3000/mcp`
 

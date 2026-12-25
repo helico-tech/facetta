@@ -14,7 +14,7 @@ root = Stack([title, count, filter, table])`;
 export const NEW_TITLE = "Untitled canvas";
 export type Store = ReturnType<typeof openStore>;
 
-export function openStore(dataDir: string) {
+export function openStore(dataDir: string, opts: { demo?: boolean } = {}) {
   const db = new Database(join(dataDir, "canvases.sqlite"), { create: true, strict: true });
   db.run("PRAGMA journal_mode = WAL");
   db.run("PRAGMA foreign_keys = ON");
@@ -62,7 +62,7 @@ export function openStore(dataDir: string) {
     db.query("INSERT INTO canvases (id, title, updated_at) VALUES ($id, $title, $t)").run({ id, title, t: now() });
     return addVersion(id, program, "create", null);
   }
-  if (!hadCanvases) create("Registrations", DEMO_PROGRAM, "demo"); // only on a brand-new database
+  if (opts.demo && !hadCanvases) create("Registrations", DEMO_PROGRAM, "demo"); // only with --demo, on a brand-new database
 
   const setting = (key: string) => (db.query("SELECT value FROM settings WHERE key = $key").get({ key }) as { value: string } | null)?.value;
   const put = (key: string, value: string) => db.query("INSERT OR REPLACE INTO settings VALUES ($key, $value)").run({ key, value });

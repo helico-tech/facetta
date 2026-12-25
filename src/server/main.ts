@@ -22,13 +22,14 @@ const HELP = `${APP_NAME} ${VERSION}
   --port <n>              default 4747
   --data-dir <path>       where canvases and settings are kept
   --gateway-url <url>     use your own MCP gateway instead of the bundled one
-  --gateway-bin <path>    use another agentgateway program`;
+  --gateway-bin <path>    use another agentgateway program
+  --demo                  add the demo data server, and a demo canvas on a new database`;
 
 const { values: o, positionals } = parseArgs({
   args: Bun.argv.slice(2), allowPositionals: true,
   options: {
     port: { type: "string", default: "4747" }, "data-dir": { type: "string" }, "gateway-url": { type: "string" },
-    "gateway-bin": { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
+    "gateway-bin": { type: "string" }, demo: { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
   },
 });
 const command = positionals[0] ?? "open";
@@ -47,12 +48,12 @@ async function start() {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 
   const port = Number(o.port);
-  const store = openStore(dataDir);
+  const store = openStore(dataDir, { demo: o.demo });
   // Handlers first, so a signal during startup does not leave the gateway running.
   let gateway: Awaited<ReturnType<typeof startGateway>> | undefined, server: Bun.Server<undefined> | undefined, stopping = false;
   const stop = async () => { if (stopping) return; stopping = true; if (!gateway) return; server?.stop(true); await gateway?.stop(); store.close(); process.exit(0); };
   process.on("SIGINT", stop); process.on("SIGTERM", stop); process.on("SIGHUP", stop);
-  gateway = await startGateway({ dataDir, url: o["gateway-url"], binary: o["gateway-bin"] });
+  gateway = await startGateway({ dataDir, url: o["gateway-url"], binary: o["gateway-bin"], demo: o.demo });
   if (stopping) { await gateway.stop(); store.close(); process.exit(0); }
 
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);

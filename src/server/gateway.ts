@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:net";
+import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { APP_NAME, VERSION } from "./config.ts";
@@ -31,7 +32,7 @@ const freePort = () => new Promise<number>((ok, fail) => {
   });
 });
 
-export async function startGateway(opts: { dataDir: string; url?: string; binary?: string }) {
+export async function startGateway(opts: { dataDir: string; url?: string; binary?: string; demo?: boolean }) {
   let child: Bun.Subprocess | undefined;
   let url = opts.url;
   let targetNames: string[] = [];
@@ -40,11 +41,19 @@ export async function startGateway(opts: { dataDir: string; url?: string; binary
   if (!url) {
     // The user's list of MCP servers and APIs, in agentgateway's own target format.
     const targetsFile = join(opts.dataDir, "targets.json");
-    if (!existsSync(targetsFile)) writeFileSync(targetsFile, JSON.stringify([{ name: "demo", builtin: "demo-mcp" }], null, 2));
-    const targets = (JSON.parse(readFileSync(targetsFile, "utf8")) as any[])
+    if (!existsSync(targetsFile)) writeFileSync(targetsFile, "[]\n");
+    const listed = JSON.parse(readFileSync(targetsFile, "utf8")) as any[];
+    if (opts.demo && !listed.some(t => t.name === "demo")) listed.push({ name: "demo", builtin: "demo-mcp" }); // in memory only
+    const targets = listed
       .map(({ builtin, ...t }) => builtin ? { ...t, stdio: self(builtin) } : t);
 
     targetNames = targets.map((t: any) => t.name);
+    // agentgateway refuses connections when it has no servers, so with none there is nothing to start.
+    if (!targets.length) return {
+      url: "", targets: targetNames, listTools: async () => [] as Tool[],
+      callTool: async (name: string, _args: Record<string, unknown>): Promise<CallToolResult> => { throw new Error(`unknown tool "${name}"`); },
+      async stop() {},
+    };
     const port = await freePort();
     const key = crypto.randomUUID() + crypto.randomUUID();
     const configFile = join(opts.dataDir, "gateway.generated.json");

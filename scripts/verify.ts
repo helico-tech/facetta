@@ -60,7 +60,7 @@ async function start(env: Record<string, string>) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
   logFile = join(dataDir, `facetta-${Date.now()}.log`);
-  child = Bun.spawn([BIN, "serve", "--port", String(port), "--data-dir", dataDir], {
+  child = Bun.spawn([BIN, "serve", "--port", String(port), "--data-dir", dataDir, "--demo"], {
     env: { ...process.env, FACETTA_NO_OPEN: "1", FACETTA_ANTHROPIC_URL: `http://127.0.0.1:${mock.port}`, FACETTA_ANTHROPIC_KEY: "", ...env },
     stdout: Bun.file(logFile), stderr: Bun.file(logFile),
   });

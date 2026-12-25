@@ -39,7 +39,7 @@ const mock = Bun.serve({
 process.env.FACETTA_ANTHROPIC_URL = `http://127.0.0.1:${mock.port}`;
 process.env.FACETTA_ANTHROPIC_KEY = KEY;
 
-const store = openStore(mkdtempSync(join(tmpdir(), "facetta-")));
+const store = openStore(mkdtempSync(join(tmpdir(), "facetta-")), { demo: true });
 const app = createApp({ store, gateway, hosts: new Set(["127.0.0.1:4747"]) });
 const req = (path: string, method = "GET", body?: unknown) =>
   app.request(`http://127.0.0.1:4747${path}`, { method, headers: { host: "127.0.0.1:4747", "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
