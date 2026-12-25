@@ -1,0 +1,8 @@
+node_modules/
+vendor/
+dist/
+build/
+tmp/
+.env
+.env.local
+.DS_Store

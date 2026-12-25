@@ -1,0 +1,37 @@
+{
+  "name": "facetta",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@openuidev/lang-core": "^1.4.2",
+    "@openuidev/react-lang": "^1.4.2",
+    "@tanstack/react-table": "^9.3.8",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "hono": "^5.0.5",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "scripts": {
+    "vendor": "scripts/vendor.sh",
+    "check": "tsc -p .",
+    "build": "bun scripts/build.ts",
+    "start": "vite build && bun src/server/main.ts"
+  },
+  "license": "MIT"
+}
