@@ -3,18 +3,17 @@ import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { APP_NAME, MAX_PAGE_SIZE, VERSION } from "./config.ts";
+import { APP_NAME, VERSION } from "./config.ts";
 
-export class ToolRefused extends Error {}
-
-const compiled = !/[\\/]bun(\.exe)?$/.test(process.execPath);
+// A compiled executable runs its code from an embedded file system ("/$bunfs/..."), wherever the executable is placed.
+const compiled = /\$bunfs|~BUN/.test(Bun.main);
 /** Command that starts this same program again with another subcommand. */
 const self = (sub: string) => compiled
   ? { cmd: process.execPath, args: [sub] }
   : { cmd: process.execPath, args: [resolve(import.meta.dir, "main.ts"), sub] };
 
-function findBinary(override?: string) {
-  const here = dirname(process.execPath);
+function findBinary(override = process.env.FACETTA_GATEWAY_BIN) {
+  const here = dirname(process.execPath); // inside an .app bundle: Contents/MacOS
   const places = override ? [override] : [
     join(here, "agentgateway"),
     join(here, "../libexec/agentgateway"), // Homebrew layout
@@ -35,6 +34,7 @@ const freePort = () => new Promise<number>((ok, fail) => {
 export async function startGateway(opts: { dataDir: string; url?: string; binary?: string }) {
   let child: Bun.Subprocess | undefined;
   let url = opts.url;
+  let targetNames: string[] = [];
   const headers: Record<string, string> = {};
 
   if (!url) {
@@ -44,6 +44,7 @@ export async function startGateway(opts: { dataDir: string; url?: string; binary
     const targets = (JSON.parse(readFileSync(targetsFile, "utf8")) as any[])
       .map(({ builtin, ...t }) => builtin ? { ...t, stdio: self(builtin) } : t);
 
+    targetNames = targets.map((t: any) => t.name);
     const port = await freePort();
     const key = crypto.randomUUID() + crypto.randomUUID();
     const configFile = join(opts.dataDir, "gateway.generated.json");
@@ -62,8 +63,16 @@ export async function startGateway(opts: { dataDir: string; url?: string; binary
     }, null, 2), { mode: 0o600 });
     chmodSync(configFile, 0o600);
 
+    // A gateway left over from a facetta that was killed would run on forever with the old key: stop it first.
+    const pidFile = join(opts.dataDir, "gateway.pid");
+    if (existsSync(pidFile)) {
+      const old = Number(readFileSync(pidFile, "utf8"));
+      const name = old > 1 ? Bun.spawnSync(["ps", "-p", String(old), "-o", "comm="]).stdout.toString() : "";
+      if (name.includes("agentgateway")) try { process.kill(old); } catch { /* already gone */ }
+    }
     const log = Bun.file(join(opts.dataDir, "gateway.log"));
     child = Bun.spawn([findBinary(opts.binary), "-f", configFile], { stdout: log, stderr: "ignore", stdin: "ignore" });
+    writeFileSync(pidFile, String(child.pid));
     url = `http://127.0.0.1:${port}/mcp`;
     headers.Authorization = `Bearer ${key}`;
   }
@@ -91,15 +100,14 @@ export async function startGateway(opts: { dataDir: string; url?: string; binary
     do { const r = await c.listTools({ cursor }); tools.push(...r.tools); cursor = r.nextCursor; } while (cursor);
     return tools;
   };
-  const readOnlyTools = async () => (await listTools()).filter(t => t.annotations?.readOnlyHint === true);
 
   return {
     url,
-    readOnlyTools,
-    async call(name: string, args: Record<string, unknown> = {}) {
-      if (!(await readOnlyTools()).some(t => t.name === name)) throw new ToolRefused(`"${name}" is not an available read-only tool`);
-      if (typeof args.pageSize === "number") args = { ...args, pageSize: Math.min(args.pageSize, MAX_PAGE_SIZE) };
-      return (await connect()).callTool({ name, arguments: args });
+    /** Names of the servers we configured ourselves; empty with --gateway-url. */
+    targets: targetNames,
+    listTools,
+    async callTool(name: string, args: Record<string, unknown>) {
+      return (await connect()).callTool({ name, arguments: args }, undefined, { timeout: 30_000 });
     },
     async stop() {
       await client?.close().catch(() => {});
@@ -107,3 +115,7 @@ export async function startGateway(opts: { dataDir: string; url?: string; binary
     },
   };
 }
+
+export type Gateway = Awaited<ReturnType<typeof startGateway>>;
+/** What the rest of the backend needs from a gateway (tests can supply a fake). */
+export type GatewayLike = Pick<Gateway, "listTools" | "callTool" | "targets">;

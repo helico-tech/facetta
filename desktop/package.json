@@ -1,0 +1,8 @@
+{
+	"name": "facetta-desktop",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"description": "Electrobun window around the compiled facetta server",
+	"devDependencies": { "@types/bun": "latest" }
+}

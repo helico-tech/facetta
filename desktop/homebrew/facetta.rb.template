@@ -1,0 +1,25 @@
+# Template for the Homebrew tap (Casks/facetta.rb). Fill VERSION, SHA256 and GITHUB_USER (the release workflow can sed them).
+cask "facetta" do
+  arch arm: "arm64"
+
+  version "VERSION"
+  sha256 "SHA256"
+
+  url "https://github.com/GITHUB_USER/facetta/releases/download/v#{version}/Facetta-#{version}-#{arch}.zip"
+  name "Facetta"
+  desc "Canvases of live data from your own MCP tools, built by chatting"
+  homepage "https://github.com/GITHUB_USER/facetta"
+
+  depends_on arch: :arm64
+  depends_on macos: ">= :sonoma"
+
+  app "Facetta.app"
+
+  zap trash: [
+    "~/Library/Application Support/facetta",
+    "~/Library/Application Support/dev.facetta.app",
+    "~/Library/Caches/dev.facetta.app",
+    "~/Library/Preferences/dev.facetta.app.plist",
+    "~/Library/Saved Application State/dev.facetta.app.savedState",
+  ]
+end

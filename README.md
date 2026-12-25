@@ -1,23 +1,59 @@
-# Facetta: technical proof (milestone 0)
+# Facetta
 
-Proves that one compiled program can show an OpenUI canvas built from shadcn-style components, keep it in SQLite, and load its data through a bundled agentgateway. There is no AI in it yet.
+Describe the screen you want. An agent builds it from your own tools and data, and it stays there, live, until you change it.
 
-## Run on an Apple silicon Mac
+Facetta is a local Mac app with a chat and a set of saved canvases (a table with filters, a set of charts). The agent designs each canvas once. After that Facetta runs it without the agent: opening, refreshing, paging and filtering never call the model.
 
-You need Bun 1.4 or newer.
+> **Status: early development, not released.** Facetta is being built toward a first public release (version 1). This README describes version 1; parts of it may not be in the build you have. See `PRODUCT.md` for the plan and what is and isn't done. The Homebrew tap is **not published yet**.
+
+## What it does (version 1)
+
+- Chat to create and edit a canvas. Edits keep the parts you did not ask to change.
+- Save, list, open, rename, delete, and undo to an earlier version.
+- Pieces the agent can use: Stack, DataTable, LineChart, Metric, Select, Button. The agent never writes code that runs in your browser.
+- Data comes from MCP tools behind one gateway (agentgateway). Add a tool to the gateway and it can be used without a new Facetta build.
+- Claude (Anthropic API) or any suitable model through OpenRouter, one at a time.
+- **View only.** Only tools marked read-only are offered, and a direct call to any other tool is refused.
+
+## Install
+
+Planned: one Homebrew cask from our own tap, Apple silicon only.
+
+```
+brew install --cask <tap>/facetta
+```
+
+`<tap>` is a placeholder. The tap does not exist yet, so this command will not work today. Until it is published, build from source (below). Releases will be signed and notarized once an Apple developer account is in place; a release that is not signed says so in its release notes.
+
+## Build and run from source
+
+You need an Apple silicon Mac and Bun 1.4 or newer (`brew install bun`).
 
 ```
 bun install
-bun run vendor       # downloads agentgateway and checks it
+bun run vendor       # downloads agentgateway v1.8.0 and verifies its checksum
 bun run build        # makes dist/facetta-darwin-arm64
 ./dist/facetta-darwin-arm64/facetta
 ```
 
-It opens http://127.0.0.1:4747 with a table of 100,000 invented registrations. Press Ctrl+C to stop.
+Facetta serves http://127.0.0.1:4747 (change with `--port`). Stop it with Ctrl+C. A build made on your own Mac is unsigned; macOS may ask you to allow it the first time.
 
-## Use your own MCP servers
+Other commands: `bun run check` (typecheck), `bun test`, `bun run start` (build the UI and run from source).
 
-Stop Facetta and edit `~/Library/Application Support/facetta/targets.json`. Entries use agentgateway's target format:
+## First run
+
+1. Start Facetta. It opens in a window (or at http://127.0.0.1:4747 in the source build).
+2. Add an API key under settings: Claude or OpenRouter.
+3. Check that your gateway's tools are listed.
+4. Type what you want, for example: "Show a table of current registrations with pagination and a status filter."
+
+The full step by step guide is in [docs/setup.md](docs/setup.md).
+
+## Setup in short
+
+**API key.** Paste it in settings. It is stored in the macOS Keychain, never in a canvas and never sent to the browser page. To remove it, use the remove-key button in settings, or delete the "facetta" item in Keychain Access. Without a key, saved canvases still open and refresh; only chat needs the model.
+
+**MCP servers.** Facetta starts agentgateway for you. Stop Facetta, edit `~/Library/Application Support/facetta/targets.json`, start Facetta:
 
 ```json
 [
@@ -27,15 +63,43 @@ Stop Facetta and edit `~/Library/Application Support/facetta/targets.json`. Entr
 ]
 ```
 
-Then start Facetta and open http://127.0.0.1:4747/api/tools. Only tools marked read-only are listed; others are refused. Tool names start with the server's name, such as `demo_list_registrations`.
+Tool names start with the server's name, such as `demo_list_registrations`. Service credentials belong to the gateway and its servers, not to Facetta.
 
-To use a gateway you run yourself: `facetta --gateway-url http://127.0.0.1:3000/mcp`
+**Your own gateway.** `facetta --gateway-url http://127.0.0.1:3000/mcp`
 
-## Where things are
+**Read-only.** A tool is offered only if its MCP annotations mark it read-only. Tools without that label are listed as blocked and never reach the agent.
 
-- `src/ui/canvas-library.tsx`: the components an agent will be allowed to use
-- `src/server/gateway.ts`: starts agentgateway, filters tools, limits page size
-- `src/server/store.ts`: SQLite, and the hand-written demo canvas
-- `src/server/demo-mcp.ts`: the demo data
+## What leaves your machine
 
-Facetta is released under the MIT licence. Button and table are based on shadcn/ui (MIT). agentgateway is Apache 2.0.
+- Your chat prompts, the descriptions of the tools, and, if you approve it, one small sample result per tool go to your model provider. With OpenRouter that means OpenRouter and the provider it picks for your model.
+- Facetta shows each sample and asks before sending it the first time.
+- Canvas data (what the tables and charts show) is fetched from your tools and does not go to the model.
+- Facetta collects no usage data.
+
+More in [docs/security.md](docs/security.md).
+
+## Limits of version 1
+
+- View only: no changing data.
+- Apple silicon Macs only (no Intel, Linux or Windows).
+- One person, one Mac: no login, sharing or hosting.
+- Refresh is by polling, not push.
+- Only the six built-in pieces; no custom ones.
+- Facetta is as good as the model and tools you give it; models can write programs that need a retry.
+
+## Troubleshooting
+
+- **"agentgateway not found":** run `bun run vendor` before `bun run build`, or pass `--gateway-bin <path>`.
+- **Port in use:** `facetta --port 4800`.
+- **No tools listed:** check `targets.json` is valid JSON and the server command works in a terminal. The gateway log is `gateway.log` in the data folder (`~/Library/Application Support/facetta`).
+- **One part of a canvas shows an error:** its tool or server failed; the rest still works. Check that server.
+- **macOS blocks the app:** unsigned local builds need to be allowed in System Settings, Privacy & Security.
+- **Start over:** stop Facetta and move the data folder away. This deletes your canvases.
+
+## Documentation
+
+[docs/setup.md](docs/setup.md), [docs/security.md](docs/security.md), [docs/architecture.md](docs/architecture.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [NOTICES.md](NOTICES.md)
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Third-party software is listed in [NOTICES.md](NOTICES.md): shadcn/ui (MIT), Electrobun (MIT), agentgateway (Apache 2.0) and the npm packages Facetta uses.

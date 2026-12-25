@@ -1,0 +1,6 @@
+artifacts/
+.cottontail-tmp/
+.hutch/
+build/
+node_modules/
+stage/

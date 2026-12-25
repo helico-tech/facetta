@@ -1,0 +1,58 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.4.5" }
+      - run: bun install --frozen-lockfile
+      - run: bun run vendor
+      - run: bun run check
+      - run: bun test
+      - run: bun run build # also a check that the CLI builds
+
+      # Signing and notarization run only when the repository has these secrets.
+      # APPLE_CERT_P12 (base64), APPLE_CERT_PASSWORD, APPLE_SIGN_IDENTITY, APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
+      - name: Build Facetta.app (signed and notarized when the secrets exist)
+        env:
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERT_P12" ] || [ -z "$APPLE_SIGN_IDENTITY" ] || [ -z "$APPLE_ID" ]; then
+            echo "::warning::Apple secrets missing: this release is NOT signed or notarized."
+          else
+            KC="$RUNNER_TEMP/build.keychain-db"
+            echo "$APPLE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p ci "$KC"
+            security set-keychain-settings "$KC"
+            security unlock-keychain -p ci "$KC"
+            security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+            security set-key-partition-list -S apple-tool:,apple: -k ci "$KC"
+            security list-keychains -d user -s "$KC"
+            export APPLE_SIGNING_IDENTITY="$APPLE_SIGN_IDENTITY"
+          fi
+          bun scripts/desktop.ts # Electrobun signs and notarizes the app when the Apple variables are all set
+
+      - name: Package and checksum
+        run: |
+          cd dist
+          ditto -c -k --keepParent Facetta.app "Facetta-${GITHUB_REF_NAME#v}-arm64.zip"
+          shasum -a 256 Facetta-*-arm64.zip | tee SHA256SUMS
+          echo "Cask sha256: $(cut -d' ' -f1 SHA256SUMS)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes dist/Facetta-*-arm64.zip dist/SHA256SUMS
+
+      # The Homebrew tap is updated by hand: copy the sha256 from the job summary (see desktop/homebrew/README.md).
